@@ -1,0 +1,32 @@
+version: '3.8'
+
+services:
+  node1:
+    build: .
+    container_name: node1
+    hostname: node1
+    command: python src/server.py 5000 node2:5000 node3:5000
+    ports:
+      - "5001:5000" # Map Laptop:5001 -> Container:5000
+    volumes:
+      - ./logs:/data # Save logs to your laptop's "logs" folder
+
+  node2:
+    build: .
+    container_name: node2
+    hostname: node2
+    command: python src/server.py 5000 node1:5000 node3:5000
+    ports:
+      - "5002:5000"
+    volumes:
+      - ./logs:/data
+
+  node3:
+    build: .
+    container_name: node3
+    hostname: node3
+    command: python src/server.py 5000 node1:5000 node2:5000
+    ports:
+      - "5003:5000"
+    volumes:
+      - ./logs:/data
