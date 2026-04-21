@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Atlas-KV Live Cluster Demo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0b1115;
+      --panel: #111a21;
+      --panel-soft: #16222b;
+      --line: #23404f;
+      --text: #daf2ff;
+      --muted: #89a8bb;
+      --ok: #1ec28b;
+      --warn: #f6a93b;
+      --err: #ef5a5a;
+      --leader: #5cf2ff;
+      --follower: #8ac8ff;
+      --candidate: #ffd06f;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      color: var(--text);
+      font-family: "Space Grotesk", sans-serif;
+      background:
+        radial-gradient(1200px 500px at 20% -10%, #1a2938 0%, transparent 60%),
+        radial-gradient(800px 300px at 100% 0%, #233041 0%, transparent 50%),
+        linear-gradient(180deg, #090f12 0%, #0b1115 100%);
+      min-height: 100vh;
+    }
+
+    .shell {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 24px;
+      display: grid;
+      gap: 16px;
+    }
+
+    .hero {
+      border: 1px solid var(--line);
+      background: linear-gradient(130deg, #111a21 0%, #162733 100%);
+      border-radius: 16px;
+      padding: 20px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .hero h1 {
+      margin: 0;
+      font-size: clamp(1.4rem, 2.4vw, 2rem);
+      letter-spacing: 0.3px;
+    }
+
+    .hero p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .status-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .pill {
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 7px 12px;
+      font-size: 0.8rem;
+      font-family: "IBM Plex Mono", monospace;
+      background: #0f171d;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .panel {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--panel);
+      overflow: hidden;
+    }
+
+    .panel .hd {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--panel-soft);
+    }
+
+    .panel .hd h2 {
+      margin: 0;
+      font-size: 0.95rem;
+      letter-spacing: 0.2px;
+    }
+
+    .panel .bd {
+      padding: 12px;
+    }
+
+    .cluster {
+      grid-column: span 8;
+    }
+
+    .controls {
+      grid-column: span 4;
+    }
+
+    .events {
+      grid-column: span 8;
+    }
+
+    .reads {
+      grid-column: span 4;
+    }
+
+    .nodes {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .node {
+      border: 1px solid var(--line);
+      background: #0f171d;
+      border-radius: 12px;
+      padding: 10px;
+      min-height: 120px;
+      position: relative;
+      transition: border-color 120ms ease, transform 120ms ease;
+    }
+
+    .node.leader { border-color: var(--leader); box-shadow: inset 0 0 0 1px rgba(92, 242, 255, 0.2); }
+    .node.offline { border-color: var(--err); opacity: 0.75; }
+
+    .node:hover { transform: translateY(-1px); }
+
+    .node .name {
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .kv {
+      font-family: "IBM Plex Mono", monospace;
+      color: var(--muted);
+      font-size: 0.78rem;
+      display: grid;
+      gap: 4px;
+    }
+
+    .role {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.72rem;
+      padding: 3px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      display: inline-block;
+      margin-bottom: 7px;
+    }
+
+    .role.LEADER { color: var(--leader); border-color: rgba(92, 242, 255, 0.45); }
+    .role.FOLLOWER { color: var(--follower); border-color: rgba(138, 200, 255, 0.35); }
+    .role.CANDIDATE { color: var(--candidate); border-color: rgba(255, 208, 111, 0.45); }
+
+    .topology {
+      margin-top: 10px;
+      border: 1px dashed var(--line);
+      border-radius: 12px;
+      padding: 8px;
+      background: #0d1419;
+    }
+
+    .form {
+      display: grid;
+      gap: 10px;
+    }
+
+    input, button {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px;
+      background: #0e161c;
+      color: var(--text);
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.84rem;
+    }
+
+    input:focus {
+      outline: none;
+      border-color: #4f91c2;
+      box-shadow: 0 0 0 2px rgba(79, 145, 194, 0.2);
+    }
+
+    button {
+      cursor: pointer;
+      background: linear-gradient(180deg, #173044 0%, #132737 100%);
+      transition: transform 120ms ease, border-color 120ms ease;
+    }
+
+    button:hover {
+      transform: translateY(-1px);
+      border-color: #3b6788;
+    }
+
+    .btn-warn { background: linear-gradient(180deg, #4a2e15 0%, #352010 100%); }
+
+    .tiny {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+
+    .event-list {
+      max-height: 340px;
+      overflow: auto;
+      display: grid;
+      gap: 8px;
+      padding-right: 4px;
+    }
+
+    .event {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 8px;
+      background: #0e171d;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.76rem;
+      line-height: 1.45;
+    }
+
+    .event .meta {
+      color: var(--muted);
+      margin-bottom: 4px;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .reads-list {
+      display: grid;
+      gap: 8px;
+      max-height: 340px;
+      overflow: auto;
+    }
+
+    .read-item {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #0e171d;
+      padding: 8px;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.78rem;
+    }
+
+    @media (max-width: 980px) {
+      .cluster, .controls, .events, .reads { grid-column: span 12; }
+      .nodes { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <section class="hero">
+      <h1>Atlas-KV Cluster Command Theater</h1>
+      <p>Live Raft walkthrough: node health, leader election, commit progression, and timeline activity.</p>
+      <div class="status-row">
+        <span class="pill" id="pollStatus">poll: --</span>
+        <span class="pill" id="leaderStatus">leader: --</span>
+        <span class="pill" id="activityStatus">events: 0</span>
+      </div>
+    </section>
+
+    <section class="grid">
+      <article class="panel cluster">
+        <div class="hd">
+          <h2>Cluster State</h2>
+          <span class="tiny" id="clusterUpdated">Last update: --</span>
+        </div>
+        <div class="bd">
+          <div class="nodes" id="nodes"></div>
+          <div class="topology" id="topology"></div>
+        </div>
+      </article>
+
+      <article class="panel controls">
+        <div class="hd">
+          <h2>Interactive Demo Controls</h2>
+          <span class="tiny">Client Actions</span>
+        </div>
+        <div class="bd">
+          <div class="form">
+            <input id="keyInput" placeholder="key" value="demo_key" />
+            <input id="valueInput" placeholder="value" value="hello_raft" />
+            <button id="putBtn">PUT to current leader</button>
+            <button id="getBtn">GET from all nodes</button>
+            <button id="autoBtn" class="btn-warn">Run 5-step auto demo</button>
+            <div class="tiny" id="actionResult">Ready</div>
+          </div>
+        </div>
+      </article>
+
+      <article class="panel events">
+        <div class="hd">
+          <h2>Live Activity Timeline</h2>
+          <span class="tiny" id="eventCount">0 events</span>
+        </div>
+        <div class="bd">
+          <div class="event-list" id="events"></div>
+        </div>
+      </article>
+
+      <article class="panel reads">
+        <div class="hd">
+          <h2>Latest Read Checks</h2>
+          <span class="tiny">Consistency View</span>
+        </div>
+        <div class="bd">
+          <div class="reads-list" id="reads"></div>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <script>
+    const NODES = [
+      { id: 'node1', label: 'Node 1', url: 'http://localhost:5001' },
+      { id: 'node2', label: 'Node 2', url: 'http://localhost:5002' },
+      { id: 'node3', label: 'Node 3', url: 'http://localhost:5003' }
+    ];
+
+    const statusByNode = {};
+    const seqByNode = { node1: 0, node2: 0, node3: 0 };
+    let combinedEvents = [];
+    let isAutoRunning = false;
+
+    const nodesEl = document.getElementById('nodes');
+    const eventsEl = document.getElementById('events');
+    const readsEl = document.getElementById('reads');
+    const pollStatusEl = document.getElementById('pollStatus');
+    const leaderStatusEl = document.getElementById('leaderStatus');
+    const activityStatusEl = document.getElementById('activityStatus');
+    const actionResultEl = document.getElementById('actionResult');
+    const eventCountEl = document.getElementById('eventCount');
+    const clusterUpdatedEl = document.getElementById('clusterUpdated');
+    const topologyEl = document.getElementById('topology');
+
+    function nowLabel() {
+      return new Date().toLocaleTimeString();
+    }
+
+    function fmtTime(tsSeconds) {
+      return new Date(tsSeconds * 1000).toLocaleTimeString();
+    }
+
+    function leaderNodeId() {
+      const states = Object.values(statusByNode);
+      const leaderState = states.find((s) => s && s.state === 'LEADER');
+      if (!leaderState) return null;
+      return String(leaderState.node || '').trim();
+    }
+
+    async function fetchJson(url, options = {}) {
+      const response = await fetch(url, options);
+      if (!response.ok) {
+        const text = await response.text();
+        throw new Error(`${response.status} ${response.statusText}: ${text}`);
+      }
+      return response.json();
+    }
+
+    function mergeEvents(events) {
+      if (!events.length) return;
+      combinedEvents = [...combinedEvents, ...events]
+        .sort((a, b) => a.ts - b.ts || a.seq - b.seq)
+        .slice(-300);
+    }
+
+    function renderNodes() {
+      nodesEl.innerHTML = '';
+      for (const node of NODES) {
+        const s = statusByNode[node.id];
+        const role = s?.state || 'OFFLINE';
+        const card = document.createElement('div');
+        card.className = `node ${role === 'LEADER' ? 'leader' : ''} ${s ? '' : 'offline'}`;
+
+        card.innerHTML = `
+          <div class="name">${node.label} (${node.id})</div>
+          <span class="role ${role}">${role}</span>
+          <div class="kv">
+            <div>term: ${s?.term ?? '--'}</div>
+            <div>leader: ${s?.leader ?? '--'}</div>
+            <div>commit_index: ${s?.commit_index ?? '--'}</div>
+            <div>last_applied: ${s?.last_applied ?? '--'}</div>
+            <div>log_len: ${s?.log_length ?? '--'}</div>
+            <div>heartbeat_age: ${s?.last_heartbeat_age_seconds ?? '--'}s</div>
+          </div>
+        `;
+        nodesEl.appendChild(card);
+      }
+    }
+
+    function renderTopology() {
+      const leader = leaderNodeId();
+      const chunks = [];
+      for (const node of NODES) {
+        const s = statusByNode[node.id];
+        const state = s?.state || 'OFFLINE';
+        const icon = state === 'LEADER' ? '👑' : state === 'FOLLOWER' ? '🛰️' : state === 'CANDIDATE' ? '🗳️' : '⛔';
+        chunks.push(`${icon} ${node.id} [${state}]`);
+      }
+      topologyEl.textContent = `Topology: ${chunks.join('  <->  ')} | active leader: ${leader || 'none'}`;
+    }
+
+    function renderEvents() {
+      eventsEl.innerHTML = '';
+      const items = combinedEvents.slice(-120).reverse();
+      for (const evt of items) {
+        const row = document.createElement('div');
+        row.className = 'event';
+        row.innerHTML = `
+          <div class="meta">
+            <span>${fmtTime(evt.ts)} | ${evt.node} | ${evt.type}</span>
+            <span>#${evt.seq}</span>
+          </div>
+          <div>${evt.message}</div>
+        `;
+        eventsEl.appendChild(row);
+      }
+      eventCountEl.textContent = `${combinedEvents.length} events`;
+      activityStatusEl.textContent = `events: ${combinedEvents.length}`;
+    }
+
+    function addReadResult(lines) {
+      const item = document.createElement('div');
+      item.className = 'read-item';
+      item.innerHTML = `<div>${nowLabel()}</div><div>${lines.join('<br/>')}</div>`;
+      readsEl.prepend(item);
+      while (readsEl.children.length > 25) {
+        readsEl.removeChild(readsEl.lastChild);
+      }
+    }
+
+    async function pollCluster() {
+      let up = 0;
+      for (const node of NODES) {
+        try {
+          const status = await fetchJson(`${node.url}/raft/status`);
+          statusByNode[node.id] = status;
+          up += 1;
+
+          const eventPayload = await fetchJson(`${node.url}/raft/events?since=${seqByNode[node.id]}&limit=100`);
+          seqByNode[node.id] = eventPayload.latest_seq || seqByNode[node.id];
+          mergeEvents(eventPayload.events || []);
+        } catch (err) {
+          statusByNode[node.id] = null;
+          mergeEvents([{ ts: Date.now() / 1000, seq: 0, node: node.id, type: 'offline', message: String(err).slice(0, 160) }]);
+        }
+      }
+
+      renderNodes();
+      renderTopology();
+      renderEvents();
+
+      const leader = leaderNodeId();
+      leaderStatusEl.textContent = `leader: ${leader || 'none'}`;
+      pollStatusEl.textContent = `poll: ${up}/3 online`;
+      clusterUpdatedEl.textContent = `Last update: ${nowLabel()}`;
+    }
+
+    async function putToLeader() {
+      const key = document.getElementById('keyInput').value.trim();
+      const value = document.getElementById('valueInput').value;
+      if (!key) {
+        actionResultEl.textContent = 'Enter a key first.';
+        return;
+      }
+
+      const leader = leaderNodeId();
+      const node = NODES.find((n) => n.id === leader) || NODES[0];
+      actionResultEl.textContent = `PUT ${key} via ${node.id}...`;
+
+      try {
+        const res = await fetchJson(`${node.url}/put`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ key, value })
+        });
+        actionResultEl.textContent = `PUT committed on ${res.node}`;
+      } catch (err) {
+        actionResultEl.textContent = `PUT failed: ${err.message.slice(0, 140)}`;
+      }
+    }
+
+    async function getFromAll() {
+      const key = document.getElementById('keyInput').value.trim();
+      if (!key) {
+        actionResultEl.textContent = 'Enter a key first.';
+        return;
+      }
+
+      actionResultEl.textContent = `GET ${key} from all nodes...`;
+      const lines = [];
+      for (const node of NODES) {
+        try {
+          const res = await fetchJson(`${node.url}/get?key=${encodeURIComponent(key)}`);
+          lines.push(`${node.id}: ${JSON.stringify(res.value)}`);
+        } catch (err) {
+          lines.push(`${node.id}: ERROR ${err.message.slice(0, 90)}`);
+        }
+      }
+      addReadResult(lines);
+      actionResultEl.textContent = `GET completed for ${key}`;
+    }
+
+    async function runAutoDemo() {
+      if (isAutoRunning) return;
+      isAutoRunning = true;
+      const keyInput = document.getElementById('keyInput');
+      const valueInput = document.getElementById('valueInput');
+
+      const key = `demo_${Date.now().toString().slice(-5)}`;
+      keyInput.value = key;
+      actionResultEl.textContent = 'Auto demo: starting...';
+
+      for (let i = 1; i <= 5; i++) {
+        valueInput.value = `value_step_${i}`;
+        await putToLeader();
+        await new Promise((r) => setTimeout(r, 650));
+      }
+
+      await getFromAll();
+      actionResultEl.textContent = `Auto demo complete for key ${key}`;
+      isAutoRunning = false;
+    }
+
+    document.getElementById('putBtn').addEventListener('click', putToLeader);
+    document.getElementById('getBtn').addEventListener('click', getFromAll);
+    document.getElementById('autoBtn').addEventListener('click', runAutoDemo);
+
+    pollCluster();
+    setInterval(pollCluster, 1200);
+  </script>
+</body>
+</html>

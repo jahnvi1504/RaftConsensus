@@ -23,20 +23,67 @@ db = KVStore(name=node_name, log_file=f"/data/{node_name}.log")
 # 2. Init Raft
 raft = RaftNode(my_port, peers, node_name, state_machine=db)
 
+
+@app.after_request
+def add_cors_headers(response):
+    # Allow dashboard app to call node APIs from a different local origin.
+    response.headers['Access-Control-Allow-Origin'] = '*'
+    response.headers['Access-Control-Allow-Headers'] = 'Content-Type'
+    response.headers['Access-Control-Allow-Methods'] = 'GET,POST,OPTIONS'
+    return response
+
+
+@app.route('/health', methods=['GET'])
+def health():
+    return jsonify({'status': 'ok', 'node': node_name})
+
 # --- CLIENT API ---
 @app.route('/put', methods=['POST'])
 def put_key():
-    data = request.json
-    success = raft.replicate(data['key'], data['value'])
+    data = request.json or {}
+    key = data.get('key')
+    value = data.get('value')
+    if key is None:
+        return jsonify({'error': 'Missing key'}), 400
+
+    raft.note_client_activity('client_put', f'PUT key={key}', {'key': key, 'value': value})
+    success = raft.replicate(key, value)
     if success:
-        return jsonify({'status': 'committed', 'node': node_name})
+        return jsonify({'status': 'committed', 'node': node_name, 'leader': raft.get_status().get('leader')})
     else:
-        return jsonify({'error': 'Failed to replicate to majority or not Leader'}), 500
+        status = raft.get_status()
+        return jsonify({
+            'error': 'Failed to replicate to majority or not Leader',
+            'node': node_name,
+            'state': status.get('state'),
+            'leader': status.get('leader')
+        }), 500
 
 @app.route('/get', methods=['GET'])
 def get_key():
-    val = db.get(request.args.get('key'))
-    return jsonify({'key': request.args.get('key'), 'value': val, 'node': node_name})
+    key = request.args.get('key')
+    val = db.get(key)
+    raft.note_client_activity('client_get', f'GET key={key}', {'key': key, 'value_found': val is not None})
+    return jsonify({'key': key, 'value': val, 'node': node_name})
+
+
+@app.route('/raft/status', methods=['GET'])
+def raft_status():
+    return jsonify(raft.get_status())
+
+
+@app.route('/raft/events', methods=['GET'])
+def raft_events():
+    try:
+        since = int(request.args.get('since', '0'))
+    except ValueError:
+        since = 0
+    try:
+        limit = int(request.args.get('limit', '120'))
+    except ValueError:
+        limit = 120
+
+    return jsonify(raft.get_events(since_seq=since, limit=limit))
 
 # --- RAFT INTERNAL API ---
 @app.route('/raft/append_entries', methods=['POST'])

@@ -54,6 +54,27 @@ docker compose up --build
 # - Node 3: http://localhost:5003
 ```
 
+### Live Demo Dashboard
+
+```bash
+# In a new terminal, serve the UI
+python -m http.server 8080 -d ui
+
+# Open in browser
+# http://localhost:8080/dashboard.html
+```
+
+The dashboard shows:
+- Node liveness and current role (LEADER/FOLLOWER/CANDIDATE)
+- Leader selection changes and Raft term
+- Commit index and log activity timeline
+- Interactive PUT/GET demo controls
+
+Telemetry endpoints used by the UI:
+- `GET /raft/status`
+- `GET /raft/events?since=<seq>&limit=<n>`
+- `GET /health`
+
 ### Running Locally (Development)
 
 ```bash
